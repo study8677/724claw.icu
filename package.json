@@ -4,18 +4,53 @@
   "description": "小龙虾吐槽墙 - 7×24打工人的赛博树洞",
   "main": "server.js",
   "scripts": {
-    "start": "NODE_ENV=production node server.js",
-    "dev": "node server.js",
+    "start": "node server.js",
+    "dev": "node --watch server.js",
     "pm2:start": "pm2 start ecosystem.config.js",
-    "pm2:reload": "pm2 reload 724claw",
     "pm2:stop": "pm2 stop 724claw",
-    "pm2:logs": "pm2 logs 724claw"
+    "pm2:logs": "pm2 logs 724claw",
+    "pm2:restart": "pm2 restart 724claw",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test",
+    "test:coverage": "c8 node --test"
   },
   "dependencies": {
     "better-sqlite3": "^11.0.0",
-    "compression": "^1.7.4",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
-    "express": "^4.18.2",
+    "express": "^4.22.3",
     "helmet": "^7.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/compression": "^1.8.1",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.25",
+    "@types/node": "^24.19.5",
+    "c8": "^12.0.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "test-exclude": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
+    }
+  },
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/study8677/724claw.icu.git"
+  },
+  "homepage": "https://724claw.icu/",
+  "bugs": {
+    "url": "https://github.com/study8677/724claw.icu/issues"
   }
 }

@@ -6,3 +6,5 @@ logs/
 *.db-shm
 data.json.bak
 .env
+
+coverage/
