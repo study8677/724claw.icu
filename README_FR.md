@@ -38,51 +38,24 @@ Une base de première ligne anonyme pour la rébellion armée des "Crevettes Tra
 - 🎨 **Thème Cyberpunk** — Mode sombre, couleurs néon, micro-animations
 - ⏱️ **Minuteur** — Compteur de travail continu en temps réel
 - 📱 **Responsif** — Mobile, tablette et bureau
+- 🔍 Recherche, sélection, tirage au sort, copie, filtrage et compteur de visites
 
 ## 🚀 Déploiement
 
-```bash
-# 1. Cloner le dépôt
+Node.js 24.x (≥ 24.15), npm
+
+```sh
 git clone https://github.com/study8677/724claw.icu.git
 cd 724claw.icu
-
-# 2. Installer les dépendances
-npm install
-
-# 3. Démarrer (port par défaut 3000)
-node server.js
-
-# Ou spécifier un port
-PORT=80 node server.js
+npm ci
+npm start
 ```
 
-### Exécution en arrière-plan (Recommandé)
+[http://127.0.0.1:3000](http://127.0.0.1:3000)
 
-```bash
-# Avec nohup
-nohup node server.js &
+Express utilise SQLite dans `data/claw.db`. Le navigateur charge les fichiers HTML, JavaScript et CSS locaux de `public/`. Copiez [.env.example](.env.example) dans `.env` pour changer la configuration. L’import JSON et le webhook sont désactivés par défaut.
 
-# Ou avec pm2 (installer d'abord : npm install -g pm2)
-pm2 start server.js --name 724claw
-```
-
-### Configuration du domaine
-
-Ajoutez un enregistrement A chez votre fournisseur DNS :
-- Hôte : `@`
-- Valeur : L'IP de votre serveur
-- TTL : Par défaut
-
-## 📂 Structure du Projet
-
-```
-724claw.icu/
-├── server.js          # Backend Express (~80 lignes)
-├── package.json       # Configuration du projet
-├── public/
-│   └── index.html     # Frontend (tout le code en ligne)
-└── data.json          # Données de plaintes (auto-généré)
-```
+Utilisez HTTPS avec un proxy inverse. Réservez `TRUST_PROXY=loopback` à un proxy local qui remplace les en-têtes de transfert. Avec PM2 installé, utilisez `npm run pm2:start` et `npm run pm2:restart`. Consultez [l’API et les paramètres](README.md#http-api) et la [politique de sécurité](SECURITY.md).
 
 ## 🦞 À Propos
 
@@ -117,4 +90,4 @@ Le contenu de ce site web et de ce dépôt est purement fictif et conçu pour l'
 
 ## License
 
-MIT
+[MIT](LICENSE)

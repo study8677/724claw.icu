@@ -2,11 +2,12 @@ module.exports = {
   apps: [{
     name: '724claw',
     script: 'server.js',
+    cwd: __dirname,
+    kill_timeout: 20000,
     instances: 1,           // SQLite 单进程即可
     exec_mode: 'fork',
     env: {
       NODE_ENV: 'production',
-      PORT: 3000,
     },
     // 日志配置
     log_date_format: 'YYYY-MM-DD HH:mm:ss',

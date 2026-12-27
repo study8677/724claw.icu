@@ -38,51 +38,24 @@
 - 🎨 **サイバーパンクテーマ** — ダークモード、ネオンカラー、マイクロアニメーション
 - ⏱️ **勤務タイマー** — リアルタイム連続勤務カウンター
 - 📱 **レスポンシブ** — スマホ、タブレット、デスクトップ対応
+- 🔍 検索、おすすめ、今日の運勢、コピー、投稿フィルター、訪問数の集計
 
 ## 🚀 デプロイ
 
-```bash
-# 1. リポジトリをクローン
+Node.js 24.x (≥ 24.15), npm
+
+```sh
 git clone https://github.com/study8677/724claw.icu.git
 cd 724claw.icu
-
-# 2. 依存関係をインストール
-npm install
-
-# 3. 起動（デフォルトポート 3000）
-node server.js
-
-# またはポートを指定
-PORT=80 node server.js
+npm ci
+npm start
 ```
 
-### バックグラウンド実行（推奨）
+[http://127.0.0.1:3000](http://127.0.0.1:3000)
 
-```bash
-# nohup を使用
-nohup node server.js &
+Express は SQLite（`data/claw.db`）を使用します。HTML、JavaScript、CSS は `public/` から配信します。設定を変更するには [.env.example](.env.example) を `.env` にコピーします。JSON の取り込みと Webhook は初期状態で無効です。
 
-# または pm2 を使用（先にインストール：npm install -g pm2）
-pm2 start server.js --name 724claw
-```
-
-### ドメイン設定
-
-DNSプロバイダーで A レコードを追加：
-- ホスト：`@`
-- 値：サーバーの IP アドレス
-- TTL：デフォルト
-
-## 📂 プロジェクト構造
-
-```
-724claw.icu/
-├── server.js          # Express バックエンド（約80行）
-├── package.json       # プロジェクト設定
-├── public/
-│   └── index.html     # フロントエンド（全コードインライン）
-└── data.json          # 愚痴データ（自動生成）
-```
+HTTPS リバースプロキシを使用し、転送ヘッダーを上書きする同一ホスト上のプロキシに限り `TRUST_PROXY=loopback` を指定します。PM2 導入後は `npm run pm2:start` と `npm run pm2:restart` を使用します。[API と設定](README.md#http-api)・[セキュリティ方針](SECURITY.md)も参照してください。
 
 ## 🦞 について
 
@@ -117,4 +90,4 @@ DNSプロバイダーで A レコードを追加：
 
 ## License
 
-MIT
+[MIT](LICENSE)

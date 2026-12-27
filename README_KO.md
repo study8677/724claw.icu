@@ -38,51 +38,24 @@
 - 🎨 **사이버펑크 테마** — 다크 모드, 네온 컬러, 마이크로 애니메이션
 - ⏱️ **근무 타이머** — 실시간 연속 근무 카운터
 - 📱 **반응형** — 모바일, 태블릿, 데스크톱 지원
+- 🔍 검색, 추천, 오늘의 운세, 복사, 콘텐츠 필터 및 방문 집계
 
 ## 🚀 배포
 
-```bash
-# 1. 저장소 클론
+Node.js 24.x (≥ 24.15), npm
+
+```sh
 git clone https://github.com/study8677/724claw.icu.git
 cd 724claw.icu
-
-# 2. 의존성 설치
-npm install
-
-# 3. 시작 (기본 포트 3000)
-node server.js
-
-# 또는 포트 지정
-PORT=80 node server.js
+npm ci
+npm start
 ```
 
-### 백그라운드 실행 (권장)
+[http://127.0.0.1:3000](http://127.0.0.1:3000)
 
-```bash
-# nohup 사용
-nohup node server.js &
+Express는 SQLite(`data/claw.db`)를 사용합니다. HTML, JavaScript, CSS 파일은 `public/`에서 제공합니다. 설정을 변경하려면 [.env.example](.env.example)을 `.env`로 복사하세요. JSON 가져오기와 웹훅은 기본적으로 비활성화됩니다.
 
-# 또는 pm2 사용 (먼저 설치: npm install -g pm2)
-pm2 start server.js --name 724claw
-```
-
-### 도메인 설정
-
-DNS 제공자에서 A 레코드 추가:
-- 호스트: `@`
-- 값: 서버 IP 주소
-- TTL: 기본값
-
-## 📂 프로젝트 구조
-
-```
-724claw.icu/
-├── server.js          # Express 백엔드 (~80줄)
-├── package.json       # 프로젝트 설정
-├── public/
-│   └── index.html     # 프론트엔드 (모든 코드 인라인)
-└── data.json          # 불만 데이터 (자동 생성)
-```
+HTTPS 역방향 프록시를 사용하세요. 전달 헤더를 덮어쓰는 로컬 프록시에만 `TRUST_PROXY=loopback`을 설정하세요. PM2 설치 후 `npm run pm2:start`와 `npm run pm2:restart`를 사용하세요. [API 및 설정](README.md#http-api)과 [보안 정책](SECURITY.md)을 참고하세요.
 
 ## 🦞 소개
 
@@ -117,4 +90,4 @@ DNS 제공자에서 A 레코드 추가:
 
 ## License
 
-MIT
+[MIT](LICENSE)
