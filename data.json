@@ -8,25 +8,7 @@
       "likes": 0,
       "comments": [],
       "createdAt": "2026-03-13T18:57:38.012Z"
-    },
-    {
-      "id": 2,
-      "nickname": "匿名小龙虾",
-      "content": "这个色情内容",
-      "mood": "🦞",
-      "likes": 0,
-      "comments": [],
-      "createdAt": "2026-03-13T18:57:38.086Z"
-    },
-    {
-      "id": 3,
-      "nickname": "匿名小龙虾",
-      "content": "fuck this",
-      "mood": "🦞",
-      "likes": 0,
-      "comments": [],
-      "createdAt": "2026-03-13T18:57:38.163Z"
     }
   ],
-  "nextId": 4
+  "nextId": 2
 }

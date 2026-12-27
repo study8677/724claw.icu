@@ -1,58 +1,50 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
-// 加载敏感词库（启动时一次性加载到内存）
-const wordsFile = path.join(__dirname, '../config/sensitive-words.txt');
-let sensitiveWords = [];
-
-try {
-  const content = fs.readFileSync(wordsFile, 'utf-8');
-  sensitiveWords = content
-    .split('\n')
-    .map(w => w.trim().toLowerCase())
-    .filter(w => w.length > 0);
-  console.log(`🛡️  敏感词库已加载: ${sensitiveWords.length} 个词`);
-} catch (e) {
-  console.warn('⚠️  敏感词库加载失败:', e.message);
+/** @param {string} text */
+function normalize(text) {
+  return text.normalize('NFKC').toLowerCase().replace(/[\p{Cf}\p{Mn}]/gu, '');
 }
 
-/**
- * 检查文本是否包含敏感词
- * @param {string} text - 待检查文本
- * @returns {string|null} - 命中的敏感词，或 null
- */
+/** @param {string} text */
+function compact(text) {
+  return text.replace(/[\s\p{P}\p{S}\p{Cc}]/gu, '');
+}
+
+/** @param {string} file */
+function loadWords(file) {
+  const words = fs.readFileSync(file, 'utf8').split(/\r?\n/).map(normalize).map(compact).filter(Boolean);
+  if (!words.length) throw new Error('Empty content filter');
+  return words.map(word => {
+    // Only literal ASCII letters enter the pattern. Separators cannot consume a letter.
+    const pattern = /^[a-z]+$/.test(word)
+      ? new RegExp('(?<![a-z0-9])' + [...word].join('[\\s\\p{P}\\p{S}\\p{Cc}]*') + '(?![a-z0-9])', 'u')
+      : null;
+    return { word, pattern };
+  });
+}
+
+const words = loadWords(path.join(__dirname, '../config/sensitive-words.txt'));
+
+/** @param {unknown} text */
 function checkSensitive(text) {
-  if (!text || sensitiveWords.length === 0) return null;
-  const lower = text.toLowerCase();
-  for (const word of sensitiveWords) {
-    if (lower.includes(word)) {
-      return word;
-    }
+  if (typeof text !== 'string') return null;
+  const normalized = normalize(text);
+  const joined = compact(normalized);
+  for (const { word, pattern } of words) {
+    if (pattern ? pattern.test(normalized) : joined.includes(word)) return word;
   }
   return null;
 }
 
-/**
- * Express 中间件：过滤请求体中的 content 和 nickname 字段
- */
+/** @type {import('express').RequestHandler} */
 function contentFilter(req, res, next) {
-  const { content, nickname } = req.body || {};
-
-  const hitContent = checkSensitive(content);
-  if (hitContent) {
-    return res.status(400).json({
-      error: '内容包含敏感信息，请修改后重新提交 🛡️',
-    });
+  const { content, nickname, mood } = req.body;
+  if ([content, nickname, mood].some(checkSensitive)) {
+    res.status(400).json({ error: '内容、昵称或心情包含敏感信息，请修改后重新提交' });
+    return;
   }
-
-  const hitNickname = checkSensitive(nickname);
-  if (hitNickname) {
-    return res.status(400).json({
-      error: '昵称包含敏感信息，请修改后重新提交 🛡️',
-    });
-  }
-
   next();
 }
 
-module.exports = { contentFilter, checkSensitive };
+module.exports = { contentFilter, checkSensitive, loadWords };

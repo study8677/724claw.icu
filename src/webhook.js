@@ -1,58 +1,58 @@
-const crypto = require('crypto');
-const { execSync } = require('child_process');
+const crypto = require('node:crypto');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const path = require('node:path');
+const runFile = promisify(execFile);
 
-const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || '';
+async function deploy(run = runFile) {
+  const cwd = path.resolve(__dirname, '..');
+  const env = { ...process.env };
+  delete env.WEBHOOK_SECRET;
+  /** @type {import("node:child_process").ExecFileOptions} */
+  const options = { cwd, env, shell: false, timeout: 60000, killSignal: 'SIGKILL' };
+  await run('git', ['pull', '--ff-only', 'origin', 'main'], options);
+  await run('npm', ['ci', '--omit=dev'], options);
+  await run('pm2', ['restart', '724claw'], options);
+}
 
-/**
- * GitHub Webhook 自动部署端点
- * 收到 push 事件后自动 git pull + pm2 reload
- */
-module.exports = (req, res) => {
-  // 验证 GitHub 签名（如果设置了 secret）
-  if (WEBHOOK_SECRET) {
-    const signature = req.headers['x-hub-signature-256'];
-    if (!signature) {
-      return res.status(401).json({ error: 'Missing signature' });
-    }
-    const body = JSON.stringify(req.body);
-    const expected = 'sha256=' + crypto
-      .createHmac('sha256', WEBHOOK_SECRET)
-      .update(body)
-      .digest('hex');
+/** @param {NodeJS.ProcessEnv} env */
+function webhookEnabled(env) {
+  const secret = env.WEBHOOK_SECRET;
+  return env.ENABLE_DEPLOY_WEBHOOK === 'true' && typeof secret === 'string' &&
+    /^[!-~]{32,256}$/.test(secret) && new Set(secret).size >= 12;
+}
 
-    if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+/** @param {string} secret
+ * @param {() => Promise<void>} execute
+ * @returns {import('express').RequestHandler} */
+function createWebhook(secret, execute = deploy) {
+  let busy = false;
+  return (req, res) => {
+    const rawBody = req.body;
+    if (!Buffer.isBuffer(rawBody)) return res.status(415).json({ error: 'Expected JSON' });
+    const signature = req.get('x-hub-signature-256') || '';
+    const expected = Buffer.from('sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex'));
+    const supplied = Buffer.from(signature);
+    if (!/^sha256=[0-9a-f]{64}$/.test(signature) || supplied.length !== expected.length ||
+        !crypto.timingSafeEqual(supplied, expected)) {
       return res.status(401).json({ error: 'Invalid signature' });
     }
-  }
-
-  // 只处理 push 事件
-  const event = req.headers['x-github-event'];
-  if (event !== 'push') {
-    return res.json({ message: `Ignored event: ${event}` });
-  }
-
-  console.log(`🦞 [${new Date().toISOString()}] 收到 GitHub push 事件，开始自动部署...`);
-
-  try {
-    // 异步执行部署，不阻塞响应
-    res.json({ message: 'Deploy triggered' });
-
-    // 部署命令
-    const projectDir = process.cwd();
-    const commands = [
-      `cd ${projectDir} && git pull origin main`,
-      `cd ${projectDir} && npm install --production`,
-      'pm2 reload 724claw',
-    ];
-
-    for (const cmd of commands) {
-      console.log(`🔧 执行: ${cmd}`);
-      const output = execSync(cmd, { encoding: 'utf-8', timeout: 30000 });
-      console.log(output);
+    let payload;
+    try {
+      payload = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      return res.status(400).json({ error: 'Invalid JSON' });
     }
+    if (req.get('x-github-event') !== 'push' || payload?.ref !== 'refs/heads/main' || payload.deleted) {
+      return res.json({ message: 'Ignored' });
+    }
+    if (busy) return res.status(409).json({ error: 'Deployment in progress' });
+    busy = true;
+    res.status(202).json({ message: 'Deployment accepted' });
+    Promise.resolve().then(execute)
+      .catch(() => console.error('Deployment failed'))
+      .finally(() => { busy = false; });
+  };
+}
 
-    console.log('✅ 自动部署完成！');
-  } catch (e) {
-    console.error('❌ 自动部署失败:', e.message);
-  }
-};
+module.exports = { webhookEnabled, createWebhook, deploy };

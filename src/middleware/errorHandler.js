@@ -1,19 +1,18 @@
-/**
- * 统一错误处理中间件
- */
-function errorHandler(err, req, res, _next) {
-  console.error(`❌ [${new Date().toISOString()}] ${req.method} ${req.path}:`, err.message);
+const messages = new Map([
+  [400, '请求格式错误'], [403, '请求来源不受信任'], [404, '资源不存在'],
+  [413, '请求体过大'], [415, '不支持的请求格式'], [503, '服务暂时不可用'],
+]);
 
-  // SQLite 约束错误
-  if (err.code === 'SQLITE_CONSTRAINT') {
-    return res.status(400).json({ error: '数据约束错误' });
-  }
-
-  res.status(err.status || 500).json({
-    error: process.env.NODE_ENV === 'production'
-      ? '服务器内部错误'
-      : err.message,
-  });
+/** @type {import('express').ErrorRequestHandler} */
+function errorHandler(err, req, res, next) {
+  if (res.headersSent) return next(err);
+  let status = err.statusCode || err.status;
+  if (err.code?.startsWith('SQLITE_CONSTRAINT') || err.type === 'entity.parse.failed') status = 400;
+  if (err.type === 'entity.too.large') status = 413;
+  if (/^SQLITE_(BUSY|LOCKED)/.test(err.code)) status = 503;
+  if (!messages.has(status)) status = 500;
+  if (status >= 500) console.error('Request failed', req.method, err.code || status);
+  res.status(status).json({ error: messages.get(status) || '服务器内部错误' });
 }
 
 module.exports = errorHandler;

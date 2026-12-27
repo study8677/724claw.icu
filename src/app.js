@@ -1,55 +1,100 @@
 const express = require('express');
-const path = require('path');
-const helmet = require('helmet');
+const path = require('node:path');
+const helmet = require('helmet').default;
 const compression = require('compression');
 const cors = require('cors');
-
-const postRoutes = require('./routes/posts');
+const createPostRouter = require('./routes/posts');
 const statsController = require('./controllers/statsController');
 const errorHandler = require('./middleware/errorHandler');
 const createRateLimiter = require('./middleware/rateLimiter');
+const { empty } = require('./middleware/validate');
+const { webhookEnabled, createWebhook } = require('./webhook');
 
-const app = express();
+function parseProxy(value = 'false') {
+  const setting = value.trim();
+  if (!setting || setting === 'false') return false;
+  if (setting === 'true') return true;
+  if (/^\d+$/.test(setting)) return Number(setting);
+  return setting;
+}
 
-// ==================== 安全与压缩中间件 ====================
-app.use(helmet({
-  contentSecurityPolicy: false, // 前端有内联 script/style
-  crossOriginEmbedderPolicy: false,
-}));
-app.use(compression());
-app.use(cors());
-app.use(express.json({ limit: '10kb' })); // 限制请求体大小
+/** @param {import('better-sqlite3').Database} db
+ * @param {{env?: NodeJS.ProcessEnv, execute?: () => Promise<void>}} options */
+function createApp(db, { env = process.env, execute } = {}) {
+  const app = express();
+  app.set('trust proxy', parseProxy(env.TRUST_PROXY));
+  app.set('query parser', 'simple');
+  app.use(helmet({
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"],
+        objectSrc: ["'none'"], baseUri: ["'none'"], frameAncestors: ["'none'"], formAction: ["'self'"],
+      },
+    },
+  }));
+  app.use(compression());
+  const origins = (env.CORS_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean);
+  for (const origin of origins) {
+    if (!/^https?:\/\//.test(origin) || new URL(origin).origin !== origin) throw new Error('Invalid CORS_ORIGIN');
+  }
+  // The allowlist grants read access. Browser writes always require the site's own origin.
+  app.use((req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const origin = req.get('Origin');
+    const site = req.get('Sec-Fetch-Site');
+    if ((origin !== undefined && origin !== req.protocol + '://' + req.get('host')) ||
+        (site !== undefined && site !== 'same-origin')) {
+      return res.status(403).json({ error: '请求来源不受信任' });
+    }
+    next();
+  });
+  const limits = {
+    read: createRateLimiter({ maxRequests: 120 }),
+    post: createRateLimiter({ maxRequests: 10 }),
+    comment: createRateLimiter({ maxRequests: 20 }),
+    like: createRateLimiter({ maxRequests: 60 }),
+    visit: createRateLimiter({ maxRequests: 30 }),
+    webhook: createRateLimiter({ maxRequests: 10 }),
+  };
+  app.locals.dispose = () => Object.values(limits).forEach(limit => limit.destroy());
 
-// ==================== 静态文件 ====================
-app.use(express.static(path.join(__dirname, '../public'), {
-  maxAge: process.env.NODE_ENV === 'production' ? '1d' : 0,
-  etag: true,
-}));
+  if (webhookEnabled(env)) {
+    app.post('/webhook/deploy', limits.webhook,
+      express.raw({ type: 'application/json', inflate: false, limit: '256kb' }),
+      createWebhook(env.WEBHOOK_SECRET, execute));
+  }
+  app.get('/healthz', (req, res) => {
+    try {
+      db.prepare('SELECT 1').get();
+      res.json({ ok: true });
+    } catch {
+      res.status(503).json({ ok: false });
+    }
+  });
+  app.use('/api', cors({ origin: origins, methods: ['GET', 'HEAD'] }), (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (req.method === 'POST' && (req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0) && !req.is('application/json')) {
+      return res.status(415).json({ error: '请使用 application/json' });
+    }
+    if (Object.keys(req.query).length && !(req.method === 'GET' && /^\/posts\/?$/.test(req.path))) {
+      return res.status(400).json({ error: '无需查询参数' });
+    }
+    next();
+  }, express.json({ limit: '10kb', inflate: false }));
+  app.use('/api/posts', createPostRouter(db, limits));
+  const stats = statsController(db);
+  app.get('/api/stats', limits.read, stats.read);
+  app.post(['/api/visit', '/api/stats/visitors'], limits.visit, empty, stats.incrementVisitors);
+  app.use('/api', (req, res) => res.status(404).json({ error: '接口不存在' }));
+  app.use(express.static(path.join(__dirname, '../public'), {
+    maxAge: '5m',
+    setHeaders(res, file) {
+      if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+    },
+  }));
+  app.use(errorHandler);
+  return app;
+}
 
-// ==================== API 限流 ====================
-const postLimiter = createRateLimiter({
-  windowMs: 60 * 1000,  // 1 分钟
-  maxRequests: 10,       // 最多 10 次写操作
-  message: '操作太频繁，请稍后再试 🦞',
-});
-
-// ==================== API 路由 ====================
-// 读操作不限流
-app.get('/api/posts', require('./controllers/postController').getPosts);
-
-// 写操作限流
-app.post('/api/posts', postLimiter, require('./controllers/postController').createPost);
-app.post('/api/posts/:id/like', postLimiter, require('./controllers/postController').likePost);
-app.post('/api/posts/:id/comments', postLimiter, require('./controllers/postController').addComment);
-
-// ==================== 访客统计 ====================
-// 访客统计不限制严格速率，避免被误杀，或者可单独配置宽松限流
-app.post('/api/stats/visitors', statsController.incrementVisitors);
-
-// ==================== GitHub Webhook ====================
-app.post('/webhook/deploy', require('./webhook'));
-
-// ==================== 错误处理 ====================
-app.use(errorHandler);
-
-module.exports = app;
+module.exports = { createApp, parseProxy };
